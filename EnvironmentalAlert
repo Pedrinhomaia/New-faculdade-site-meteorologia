@@ -1,0 +1,77 @@
+{
+  "name": "EnvironmentalAlert",
+  "type": "object",
+  "properties": {
+    "type": {
+      "type": "string",
+      "enum": [
+        "air_pollution",
+        "flooding",
+        "water_source_invasion",
+        "deforestation",
+        "thermal_inversion",
+        "illegal_dumping",
+        "water_contamination",
+        "other"
+      ],
+      "description": "Tipo de alerta ambiental"
+    },
+    "title": {
+      "type": "string",
+      "description": "T\u00edtulo do alerta"
+    },
+    "description": {
+      "type": "string",
+      "description": "Descri\u00e7\u00e3o detalhada"
+    },
+    "severity": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
+      "default": "medium",
+      "description": "N\u00edvel de severidade"
+    },
+    "latitude": {
+      "type": "number",
+      "description": "Latitude da ocorr\u00eancia"
+    },
+    "longitude": {
+      "type": "number",
+      "description": "Longitude da ocorr\u00eancia"
+    },
+    "address": {
+      "type": "string",
+      "description": "Endere\u00e7o da ocorr\u00eancia"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "investigating",
+        "resolved",
+        "dismissed"
+      ],
+      "default": "pending",
+      "description": "Status do alerta"
+    },
+    "image_url": {
+      "type": "string",
+      "description": "URL da imagem da ocorr\u00eancia"
+    },
+    "verified": {
+      "type": "boolean",
+      "default": false,
+      "description": "Se o alerta foi verificado por autoridades"
+    }
+  },
+  "required": [
+    "type",
+    "title",
+    "latitude",
+    "longitude"
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "name": "MonitoringStation",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Nome da esta\u00e7\u00e3o de monitoramento"
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "weather",
+        "air_quality",
+        "water_quality",
+        "flood_monitoring"
+      ],
+      "description": "Tipo de monitoramento"
+    },
+    "latitude": {
+      "type": "number"
+    },
+    "longitude": {
+      "type": "number"
+    },
+    "city": {
+      "type": "string"
+    },
+    "active": {
+      "type": "boolean",
+      "default": true
+    },
+    "last_reading": {
+      "type": "object",
+      "description": "\u00daltima leitura da esta\u00e7\u00e3o"
+    }
+  },
+  "required": [
+    "name",
+    "type",
+    "latitude",
+    "longitude"
+  ]
+}

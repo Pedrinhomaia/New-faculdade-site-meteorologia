@@ -1,0 +1,215 @@
+import React, { useState } from "react";
+import { base44 } from "@/api/base44Client";
+import { useQuery } from "@tanstack/react-query";
+import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { AlertTriangle, MapPin, Navigation, Filter } from "lucide-react";
+import { format } from "date-fns";
+import "leaflet/dist/leaflet.css";
+import L from "leaflet";
+
+// Fix Leaflet icon issue
+delete L.Icon.Default.prototype._getIconUrl;
+L.Icon.Default.mergeOptions({
+  iconRetinaUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png",
+  iconUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png",
+  shadowUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png",
+});
+
+const alertTypeLabels = {
+  air_pollution: "Poluição do Ar",
+  flooding: "Alagamento",
+  water_source_invasion: "Invasão de Manancial",
+  deforestation: "Desmatamento",
+  thermal_inversion: "Inversão Térmica",
+  illegal_dumping: "Descarte Ilegal",
+  water_contamination: "Contaminação da Água",
+  other: "Outro",
+};
+
+const severityColors = {
+  low: { bg: "bg-blue-100", text: "text-blue-700", marker: "#3b82f6" },
+  medium: { bg: "bg-yellow-100", text: "text-yellow-700", marker: "#eab308" },
+  high: { bg: "bg-orange-100", text: "text-orange-700", marker: "#f97316" },
+  critical: { bg: "bg-red-100", text: "text-red-700", marker: "#ef4444" },
+};
+
+function LocationMarker({ center }) {
+  const map = useMap();
+  
+  React.useEffect(() => {
+    map.setView(center, 13);
+  }, [center, map]);
+
+  return null;
+}
+
+export default function MapPage() {
+  const [selectedType, setSelectedType] = useState("all");
+  const [userLocation, setUserLocation] = useState([-23.5505, -46.6333]); // São Paulo default
+
+  const { data: alerts = [] } = useQuery({
+    queryKey: ['alerts', selectedType],
+    queryFn: () => base44.entities.EnvironmentalAlert.list('-created_date'),
+    initialData: [],
+  });
+
+  const filteredAlerts = selectedType === "all" 
+    ? alerts 
+    : alerts.filter(alert => alert.type === selectedType);
+
+  const getUserLocation = () => {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          setUserLocation([position.coords.latitude, position.coords.longitude]);
+        },
+        (error) => {
+          console.error("Erro ao obter localização:", error);
+        }
+      );
+    }
+  };
+
+  React.useEffect(() => {
+    getUserLocation();
+  }, []);
+
+  const createCustomIcon = (severity) => {
+    const color = severityColors[severity]?.marker || "#6b7280";
+    return L.divIcon({
+      className: "custom-marker",
+      html: `
+        <div style="
+          width: 32px;
+          height: 32px;
+          background: ${color};
+          border: 3px solid white;
+          border-radius: 50%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+        ">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+            <line x1="12" y1="9" x2="12" y2="13"></line>
+            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+          </svg>
+        </div>
+      `,
+      iconSize: [32, 32],
+      iconAnchor: [16, 32],
+    });
+  };
+
+  return (
+    <div className="h-screen flex flex-col">
+      {/* Header */}
+      <div className="bg-white border-b border-gray-200 p-4 z-10">
+        <div className="max-w-7xl mx-auto">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <h1 className="text-2xl font-bold text-gray-900">Mapa de Alertas</h1>
+              <p className="text-sm text-gray-600">{filteredAlerts.length} alertas na região</p>
+            </div>
+            <div className="flex items-center gap-2 overflow-x-auto pb-2 md:pb-0">
+              <Button
+                variant={selectedType === "all" ? "default" : "outline"}
+                size="sm"
+                onClick={() => setSelectedType("all")}
+                className={selectedType === "all" ? "bg-emerald-600" : ""}
+              >
+                Todos
+              </Button>
+              <Button
+                variant={selectedType === "flooding" ? "default" : "outline"}
+                size="sm"
+                onClick={() => setSelectedType("flooding")}
+                className={selectedType === "flooding" ? "bg-emerald-600" : ""}
+              >
+                Alagamento
+              </Button>
+              <Button
+                variant={selectedType === "air_pollution" ? "default" : "outline"}
+                size="sm"
+                onClick={() => setSelectedType("air_pollution")}
+                className={selectedType === "air_pollution" ? "bg-emerald-600" : ""}
+              >
+                Poluição
+              </Button>
+              <Button
+                variant={selectedType === "deforestation" ? "default" : "outline"}
+                size="sm"
+                onClick={() => setSelectedType("deforestation")}
+                className={selectedType === "deforestation" ? "bg-emerald-600" : ""}
+              >
+                Desmatamento
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Map */}
+      <div className="flex-1 relative">
+        <MapContainer
+          center={userLocation}
+          zoom={13}
+          className="h-full w-full"
+          zoomControl={false}
+        >
+          <TileLayer
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          />
+          <LocationMarker center={userLocation} />
+          
+          {filteredAlerts.map((alert) => (
+            <Marker
+              key={alert.id}
+              position={[alert.latitude, alert.longitude]}
+              icon={createCustomIcon(alert.severity)}
+            >
+              <Popup maxWidth={300}>
+                <div className="p-2">
+                  <div className="flex items-start justify-between gap-2 mb-2">
+                    <h3 className="font-bold text-gray-900">{alert.title}</h3>
+                    <Badge className={`${severityColors[alert.severity].bg} ${severityColors[alert.severity].text} border-0`}>
+                      {alert.severity}
+                    </Badge>
+                  </div>
+                  <p className="text-sm text-gray-600 mb-2">{alert.description}</p>
+                  <div className="flex items-center gap-2 text-xs text-gray-500 mb-2">
+                    <MapPin className="w-3 h-3" />
+                    {alertTypeLabels[alert.type]}
+                  </div>
+                  <p className="text-xs text-gray-400">
+                    {format(new Date(alert.created_date), "dd/MM/yyyy HH:mm")}
+                  </p>
+                  {alert.image_url && (
+                    <img
+                      src={alert.image_url}
+                      alt="Alerta"
+                      className="w-full h-32 object-cover rounded-lg mt-2"
+                    />
+                  )}
+                </div>
+              </Popup>
+            </Marker>
+          ))}
+        </MapContainer>
+
+        {/* Floating Location Button */}
+        <Button
+          onClick={getUserLocation}
+          className="absolute bottom-24 md:bottom-6 right-6 z-[1000] bg-white text-gray-700 hover:bg-gray-100 shadow-lg rounded-full w-12 h-12 p-0"
+        >
+          <Navigation className="w-5 h-5" />
+        </Button>
+      </div>
+    </div>
+  );
+}

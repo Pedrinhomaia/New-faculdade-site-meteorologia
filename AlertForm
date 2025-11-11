@@ -1,0 +1,245 @@
+import React, { useState, useEffect } from "react";
+import { base44 } from "@/api/base44Client";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { MapPin, Upload, Loader2 } from "lucide-react";
+
+const alertTypes = [
+  { value: "air_pollution", label: "Poluição do Ar" },
+  { value: "flooding", label: "Alagamento" },
+  { value: "water_source_invasion", label: "Invasão de Manancial" },
+  { value: "deforestation", label: "Desmatamento" },
+  { value: "thermal_inversion", label: "Inversão Térmica" },
+  { value: "illegal_dumping", label: "Descarte Ilegal" },
+  { value: "water_contamination", label: "Contaminação da Água" },
+  { value: "other", label: "Outro" },
+];
+
+const severityLevels = [
+  { value: "low", label: "Baixa" },
+  { value: "medium", label: "Média" },
+  { value: "high", label: "Alta" },
+  { value: "critical", label: "Crítica" },
+];
+
+export default function AlertForm({ alert, onSubmit, onCancel }) {
+  const [formData, setFormData] = useState({
+    type: "",
+    title: "",
+    description: "",
+    severity: "medium",
+    latitude: -23.5505,
+    longitude: -46.6333,
+    address: "",
+    image_url: "",
+    status: "pending",
+    ...alert,
+  });
+  const [uploading, setUploading] = useState(false);
+  const [gettingLocation, setGettingLocation] = useState(false);
+
+  const handleChange = (field, value) => {
+    setFormData(prev => ({ ...prev, [field]: value }));
+  };
+
+  const handleImageUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    setUploading(true);
+    try {
+      const { file_url } = await base44.integrations.Core.UploadFile({ file });
+      handleChange("image_url", file_url);
+    } catch (error) {
+      console.error("Erro ao fazer upload:", error);
+    }
+    setUploading(false);
+  };
+
+  const getCurrentLocation = () => {
+    setGettingLocation(true);
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          handleChange("latitude", position.coords.latitude);
+          handleChange("longitude", position.coords.longitude);
+          
+          // Try to get address from coordinates
+          try {
+            const result = await base44.integrations.Core.InvokeLLM({
+              prompt: `Forneça o endereço aproximado para as coordenadas: ${position.coords.latitude}, ${position.coords.longitude}. 
+              Retorne apenas o endereço no formato: Rua/Avenida, Bairro, Cidade - Estado`,
+              add_context_from_internet: true,
+            });
+            handleChange("address", result);
+          } catch (error) {
+            console.error("Erro ao obter endereço:", error);
+          }
+          setGettingLocation(false);
+        },
+        (error) => {
+          console.error("Erro ao obter localização:", error);
+          setGettingLocation(false);
+        }
+      );
+    }
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    onSubmit(formData);
+  };
+
+  return (
+    <Card className="border-emerald-200">
+      <CardHeader>
+        <CardTitle>{alert ? "Editar Alerta" : "Novo Alerta Ambiental"}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="type">Tipo de Alerta *</Label>
+              <Select value={formData.type} onValueChange={(value) => handleChange("type", value)}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione o tipo" />
+                </SelectTrigger>
+                <SelectContent>
+                  {alertTypes.map((type) => (
+                    <SelectItem key={type.value} value={type.value}>
+                      {type.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="severity">Severidade *</Label>
+              <Select value={formData.severity} onValueChange={(value) => handleChange("severity", value)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {severityLevels.map((level) => (
+                    <SelectItem key={level.value} value={level.value}>
+                      {level.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="title">Título *</Label>
+            <Input
+              id="title"
+              value={formData.title}
+              onChange={(e) => handleChange("title", e.target.value)}
+              placeholder="Ex: Alagamento na Avenida Principal"
+              required
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="description">Descrição</Label>
+            <Textarea
+              id="description"
+              value={formData.description}
+              onChange={(e) => handleChange("description", e.target.value)}
+              placeholder="Descreva o problema em detalhes..."
+              rows={4}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="address">Endereço</Label>
+            <div className="flex gap-2">
+              <Input
+                id="address"
+                value={formData.address}
+                onChange={(e) => handleChange("address", e.target.value)}
+                placeholder="Endereço da ocorrência"
+                className="flex-1"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                onClick={getCurrentLocation}
+                disabled={gettingLocation}
+              >
+                {gettingLocation ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <MapPin className="w-4 h-4" />
+                )}
+              </Button>
+            </div>
+            <p className="text-xs text-gray-500">Clique no ícone para usar sua localização atual</p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="latitude">Latitude *</Label>
+              <Input
+                id="latitude"
+                type="number"
+                step="any"
+                value={formData.latitude}
+                onChange={(e) => handleChange("latitude", parseFloat(e.target.value))}
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="longitude">Longitude *</Label>
+              <Input
+                id="longitude"
+                type="number"
+                step="any"
+                value={formData.longitude}
+                onChange={(e) => handleChange("longitude", parseFloat(e.target.value))}
+                required
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="image">Imagem</Label>
+            <div className="flex items-center gap-4">
+              <Input
+                id="image"
+                type="file"
+                accept="image/*"
+                onChange={handleImageUpload}
+                disabled={uploading}
+                className="flex-1"
+              />
+              {uploading && <Loader2 className="w-4 h-4 animate-spin" />}
+            </div>
+            {formData.image_url && (
+              <img
+                src={formData.image_url}
+                alt="Preview"
+                className="w-full h-48 object-cover rounded-lg mt-2"
+              />
+            )}
+          </div>
+
+          <div className="flex justify-end gap-3 pt-4">
+            <Button type="button" variant="outline" onClick={onCancel}>
+              Cancelar
+            </Button>
+            <Button type="submit" className="bg-emerald-600 hover:bg-emerald-700">
+              {alert ? "Atualizar" : "Criar"} Alerta
+            </Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}

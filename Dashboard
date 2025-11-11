@@ -1,0 +1,122 @@
+import React, { useState, useEffect } from "react";
+import { base44 } from "@/api/base44Client";
+import { useQuery } from "@tanstack/react-query";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { AlertTriangle, Droplets, Wind, ThermometerSun, TrendingUp, MapPin } from "lucide-react";
+import { Link } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import { Skeleton } from "@/components/ui/skeleton";
+
+import WeatherCard from "../components/dashboard/WeatherCard";
+import AirQualityCard from "../components/dashboard/AirQualityCard";
+import RecentAlerts from "../components/dashboard/RecentAlerts";
+import QuickStats from "../components/dashboard/QuickStats";
+
+export default function Dashboard() {
+  const [weatherData, setWeatherData] = useState(null);
+  const [airQualityData, setAirQualityData] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  const { data: alerts = [], isLoading: alertsLoading } = useQuery({
+    queryKey: ['alerts'],
+    queryFn: () => base44.entities.EnvironmentalAlert.list('-created_date', 5),
+    initialData: [],
+  });
+
+  const { data: stations = [] } = useQuery({
+    queryKey: ['stations'],
+    queryFn: () => base44.entities.MonitoringStation.list(),
+    initialData: [],
+  });
+
+  useEffect(() => {
+    loadEnvironmentalData();
+  }, []);
+
+  const loadEnvironmentalData = async () => {
+    setLoading(true);
+    try {
+      const weatherResult = await base44.integrations.Core.InvokeLLM({
+        prompt: `Forneça dados meteorológicos atualizados para São Paulo, Brasil. 
+        Retorne informações sobre temperatura, umidade, velocidade do vento, condições gerais do tempo, 
+        e índice UV. Use dados reais e atuais.`,
+        add_context_from_internet: true,
+        response_json_schema: {
+          type: "object",
+          properties: {
+            temperature: { type: "number" },
+            humidity: { type: "number" },
+            wind_speed: { type: "number" },
+            condition: { type: "string" },
+            uv_index: { type: "number" },
+            description: { type: "string" }
+          }
+        }
+      });
+      setWeatherData(weatherResult);
+
+      const airResult = await base44.integrations.Core.InvokeLLM({
+        prompt: `Forneça dados sobre a qualidade do ar atual em São Paulo, Brasil.
+        Inclua índice AQI (Air Quality Index), nível de PM2.5, PM10, e classificação da qualidade (Boa, Moderada, Ruim, etc).
+        Use dados reais e atuais.`,
+        add_context_from_internet: true,
+        response_json_schema: {
+          type: "object",
+          properties: {
+            aqi: { type: "number" },
+            pm25: { type: "number" },
+            pm10: { type: "number" },
+            quality: { type: "string" },
+            health_message: { type: "string" }
+          }
+        }
+      });
+      setAirQualityData(airResult);
+    } catch (error) {
+      console.error("Erro ao carregar dados ambientais:", error);
+    }
+    setLoading(false);
+  };
+
+  return (
+    <div className="p-4 md:p-6 pb-24 lg:pb-6">
+      <div className="max-w-7xl mx-auto space-y-6">
+        {/* Header */}
+        <div className="flex flex-col gap-2">
+          <h1 className="text-3xl font-bold text-gray-900">Dashboard Ambiental</h1>
+          <p className="text-gray-600">Monitoramento em tempo real de condições ambientais</p>
+        </div>
+
+        {/* Quick Stats */}
+        <QuickStats alerts={alerts} stations={stations} />
+
+        {/* Main Cards Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <WeatherCard data={weatherData} loading={loading} onRefresh={loadEnvironmentalData} />
+          <AirQualityCard data={airQualityData} loading={loading} onRefresh={loadEnvironmentalData} />
+        </div>
+
+        {/* Recent Alerts */}
+        <RecentAlerts alerts={alerts} loading={alertsLoading} />
+
+        {/* CTA Card */}
+        <Card className="bg-gradient-to-br from-emerald-500 to-teal-600 border-0 text-white">
+          <CardContent className="p-6">
+            <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+              <div>
+                <h3 className="text-xl font-bold mb-2">Viu algo suspeito?</h3>
+                <p className="text-emerald-50">Reporte problemas ambientais na sua região e ajude a comunidade</p>
+              </div>
+              <Link
+                to={createPageUrl("Alerts")}
+                className="bg-white text-emerald-600 px-6 py-3 rounded-xl font-semibold hover:bg-emerald-50 transition-colors whitespace-nowrap"
+              >
+                Criar Alerta
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
